@@ -205,18 +205,6 @@ anomaly_detection:
 
 ---
 
-## 路线图
-
-- [x] **Phase 1** — 数据基础设施（akshare 抓取 + SQLite 入库 + 增量更新）
-- [x] **Phase 2** — 核心指标计算与口径对齐（PE/PB/ROE/增速 + 法律性校准文档）
-- [x] **Phase 3** — 异常检测与质量评级（Z-score + 行业偏离 + 跨指标矛盾）
-- [x] **Phase 4** — 可视化（Plotly 交互式 HTML，4 张图）
-- [x] **Phase 5** — 报告生成（Excel 多 sheet + HTML 聚合 + CSV 日志）
-- [ ] **Phase 6** — 文档与包装（README / examples / LICENSE，进行中）
-- [ ] **Phase 7** — 工程化增强（PDF 报告 / 时序跳变检测 / 流通市值口径）
-
----
-
 ## License
 
 [MIT](./LICENSE)
