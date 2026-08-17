@@ -1,0 +1,111 @@
+# ============================================================
+# CompsAuto 配置文件 —— 可比公司分析自动化引擎
+# 修改本文件后无需改代码即可调整指标权重与异常阈值
+# ============================================================
+
+# ---------- 数据源 ----------
+data_source:
+  primary: akshare            # 主数据源：akshare / tushare / yfinance
+  # tushare_token: "your_token_here"   # 如使用 tushare 需填写
+  cache_dir: ./cache          # 抓取缓存目录（增量更新用）
+  request_interval: 1.2       # 请求间隔（秒），避免触发风控
+  retry: 3                    # 单条失败重试次数
+  timeout: 15                 # 单次请求超时（秒）
+
+# ---------- 数据库 ----------
+database:
+  path: ./data/comps.db       # SQLite 路径
+  echo: false                 # 是否打印 SQL（调试用）
+
+# ---------- 指标口径对齐 ----------
+# 口径选择理由与法律含义见 docs/METRICS_CALIBRATION.md
+metrics_convention:
+  # ==== 净利润 ====
+  # IPO 尽调口径（2024 Q1 版）：统一用归母净利润，后续可切扣非
+  #   net      = 归母净利润（financials.net_profit）
+  #   deducted = 扣非归母净利润（financials.net_profit_deducted）
+  # 说明：先统一归母净利润，避免扣非值在新股/资产重组期口径漂移
+  profit_basis: net
+
+  # ==== PE 倍数 ====
+  # 主口径 ttm，空窗期（如中报前 3 个月内 TTM 无新数据）自动降级 lyr
+  #   ttm = 最近年报 + 最新累计期 - 上年同期累计期
+  #   lyr = 最近一个完整年度
+  # P1 输出两列供用户交叉比对；报告默认展示 pe_ttm
+  pe_basis: ttm
+  pe_fallback_to_lyr: true   # TTM 缺失时是否用 LYR 回填
+
+  # 负盈利处理：
+  #   mark_invalid  = 置空 None（默认，避免污染估值中位数）
+  #   use_neps      = 保留负值（做散点图/极端值排查时用）
+  pe_negative_handling: mark_invalid
+
+  # ==== 成长指标 ====
+  # YoY 与 CAGR3 都输出，让报告使用者选择（YoY 看短期/CAGR3 看趋势）
+  growth_output_both: true
+  cagr_years: 3               # 营收 / 净利 CAGR 回溯年数
+  # 基期过小（绝对值<100 万元）时 CAGR 失真，标 None
+  cagr_base_threshold: 1.0e6  # 单位：元
+
+  # ==== 市值口径 ====
+  # 可比公司估值使用总市值（投行并购场景），流动性研究另用流通市值
+  mv_basis: total             # total / circulate
+
+  # ==== ROE / ROA / 毛利率 ====
+  # 用 financial_abstract 直出值；若缺失则用 净利润/净资产 反算
+  profitability_prefer_abstract: true
+  ebitda_adjusted: true       # EV/EBITDA 是否剔除一次性损益（P2 启用）
+
+# ---------- 异常检测阈值（Phase 3 核心） ----------
+anomaly_detection:
+  z_score_threshold: 3.0            # 单指标 Z-score 异常阈值
+  industry_deviation_sigma: 2.0     # 行业偏离度阈值（σ）
+  ts_jump_ratio: 5.0                 # 单季营收同比跳变倍数（>5x 触发）
+  missing_ratio_downgrade: 0.20     # 缺失率 >20% 降级为"参考级"
+
+  # 跨指标矛盾检测规则（PE 与 PB 不一致等）
+  # 注意：roe 单位是 %（如 15.0 表示 15%），比较时要注意量纲
+  cross_metric_rules:
+    - name: pe_pb_contradiction
+      condition: "pe_ttm > 200 and pb < 0.8"
+      reason: "PE 极高但 PB 极低，疑似数据错误或特殊估值（如待退市）"
+    - name: roe_negative_equity
+      condition: "roe > 0 and total_equity < 0"
+      reason: "净资产为负却报正 ROE，会计逻辑矛盾（或累计亏损导致归母权益为负）"
+    - name: gross_margin_net_margin_inversion
+      # DataFrame.eval 不支持 "is not None"，用 abs()!=abs() 等价 isnan 判定（NaN!=NaN=True）
+      # 另：roe 单位是 %，所以 20 表示 20%，毛利率低于净利率 20 个百分点以上视为异常
+      condition: "gross_margin < net_margin - 20 and abs(gross_margin) >= 0 and abs(net_margin) >= 0"
+      reason: "毛利率显著低于净利率（>20pct），疑似字段单位错误或非常规损益影响"
+
+# ---------- 质量评级 ----------
+quality_grading:
+  # A=数据完整且无异常；B=轻微异常或部分缺失；C=严重异常/失真；D=数据不可用
+  levels: [A, B, C, D]
+  missing_ratio_weights:          # 缺失比例对应扣分
+    A: 0.0
+    B: 0.20
+    C: 0.40
+    D: 0.60
+
+# ---------- 可视化 ----------
+visualization:
+  output_dir: ./report/html
+  color_scheme:
+    grade_A: "#2ecc71"   # 绿
+    grade_B: "#f1c40f"   # 黄
+    grade_C: "#e67e22"   # 橙
+    grade_D: "#e74c3c"   # 红
+  bubble_size_scale: 1.5  # 市值气泡缩放系数
+
+# ---------- 报告输出 ----------
+report:
+  output_dir: ./report
+  excel_template: null     # null=使用默认投行格式模板
+  pdf_enabled: false       # PDF 默认关闭（依赖 weasyprint，较重）
+
+# ---------- 示例行业代码（A股申万行业分类） ----------
+industries:
+  医药生物: "sw_yy"
+  新能源:   "sw_xn"
+  银行:     "sw_yh"
