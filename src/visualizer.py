@@ -65,30 +65,63 @@ class Visualizer:
     # 图 1：PE vs 营收增速散点图
     # ================================================================
     def _scatter_pe_growth(self, metrics: pd.DataFrame) -> Path:
-        """气泡散点：x=PE_TTM, y=营收增速, size=市值, color=overall_grade。"""
+        """气泡散点：x=PE(TTM), y=营收增速, size=市值, color=overall_grade。
+
+        显示策略（可审计 + 可读）：
+            主图只展示主体分布：pe_ttm ∈ (0, 1000] 且 |revenue_yoy| ∈ [0, 500]
+            极端值（PE > 1000 或 |YoY| > 500）不入主图，
+            但会在标题下的脚注中列出公司名单，保证数据完整性。
+            这样既不会出现"X 轴 10^45"的可视化 bug，又保持法律尽调的可审计性。
+        """
         df = metrics.copy()
-        # 过滤掉 PE 与 YoY 缺失
+        # 基础非空过滤
         df = df.dropna(subset=["pe_ttm", "revenue_yoy", "total_mv"])
-        # 极端 PE（>500）和极端 YoY（>500%）仍保留，但用对数轴避免压扁
-        df["size"] = (df["total_mv"] * self.bubble_scale).clip(lower=20)
-        df["label"] = df.apply(
+
+        # 主体分布区间（投行常用）：
+        #   PE ∈ (0, 1000] （排除 EPS≈0 的反算失真样本与负盈利已置空的样本）
+        #   YoY ∈ [-500, 500]% （排除低基数反转导致的极端增速）
+        PE_MAX = 1000.0
+        YOY_MAX = 500.0
+        mask_plot = (
+            (df["pe_ttm"] > 0) &
+            (df["pe_ttm"] <= PE_MAX) &
+            (df["revenue_yoy"].abs() <= YOY_MAX)
+        )
+        df_plot = df[mask_plot].copy()
+        df_excl = df[~mask_plot].copy()  # 被排除的极端值，留作脚注
+
+        df_plot["size"] = (df_plot["total_mv"] * self.bubble_scale).clip(lower=20)
+        df_plot["label"] = df_plot.apply(
             lambda r: f"{r['name']}({r['code']})<br>PE={r['pe_ttm']:.1f} "
                       f"YoY={r['revenue_yoy']:.1f}%<br>"
                       f"市值={r['total_mv']:.0f}万<br>评级={r['overall_grade']}<br>"
                       f"{r.get('note','')}",
             axis=1
         )
-        # 行业中位数参考线
-        med_pe = df["pe_ttm"].median()
-        med_yoy = df["revenue_yoy"].median()
+        # 行业中位数参考线（基于主体样本，避免极端值拉偏）
+        med_pe = df_plot["pe_ttm"].median()
+        med_yoy = df_plot["revenue_yoy"].median()
+
+        title = "可比公司估值散点：PE vs 营收增速（气泡=总市值，颜色=质量评级）"
+        if len(df_excl) > 0:
+            excl_items = [f"{r['name']}({r['code']}) PE={r['pe_ttm']:.0f} YoY={r['revenue_yoy']:.1f}%"
+                          for _, r in df_excl.iterrows()]
+            caption = (
+                f"<span style='color:#95a5a6;font-size:11px;'>"
+                f"注：主图显示 PE ∈ (0, 1000] 且 |YoY| ∈ [0, 500]% 的样本；"
+                f"被排除的 {len(df_excl)} 家极端值：{'; '.join(excl_items)}"
+                f"</span>"
+            )
+        else:
+            caption = ""
 
         fig = px.scatter(
-            df, x="pe_ttm", y="revenue_yoy",
+            df_plot, x="pe_ttm", y="revenue_yoy",
             size="size", color="overall_grade",
             color_discrete_map=self.colors,
             hover_name="name", hover_data={"label": True, "size": False},
             labels={"pe_ttm": "PE (TTM, 倍)", "revenue_yoy": "营收同比 YoY (%)"},
-            title="可比公司估值散点：PE vs 营收增速（气泡=总市值，颜色=质量评级）",
+            title=title + ("<br>" + caption if caption else ""),
             template="plotly_white",
         )
         # 参考线：行业中位数 PE / 中位数 YoY
@@ -96,13 +129,14 @@ class Visualizer:
                       annotation_text=f"行业中位数 YoY={med_yoy:.1f}%")
         fig.add_vline(x=med_pe, line_dash="dash", line_color="#95a5a6",
                       annotation_text=f"行业中位数 PE={med_pe:.1f}")
-        # 对数轴，避免极端值压扁
-        fig.update_xaxes(type="log")
-        fig.update_layout(height=600)
+        # 对数轴，但在 (0, 1000] 区间下对数轴不会出现 10^45 问题
+        fig.update_xaxes(type="log", range=[0.2, 3.1])  # ~PE 1.6 ~ 1250
+        fig.update_layout(height=650, margin=dict(t=110))  # 留标题脚注空间
 
         out = self.output_dir / "scatter_pe_growth.html"
         fig.write_html(out, include_plotlyjs="cdn")
-        logger.info("散点图已输出 %s", out)
+        logger.info("散点图已输出 %s（主图 %d 点，排除 %d 极端点）",
+                    out, len(df_plot), len(df_excl))
         return out
 
     # ================================================================
