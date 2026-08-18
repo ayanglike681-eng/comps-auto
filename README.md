@@ -2,9 +2,9 @@
 
 ## 背景
 
-> 作者：法学本科 + 法律职业资格（A证），在准备资本市场（IPO/PE/VC）方向求职时，发现可比公司分析（Comps）是律师与分析师的共同基础工作，但大量时间消耗在重复性数据整理与格式调整上。本项目尝试用工程化方法提升这一环节的效率，同时保证数据质量——因为法律意见书对数据准确性要求极高。
+> 在准备资本市场（IPO/PE/VC）方向研究室时，发现可比公司分析（Comps）是律师与分析师的共同基础工作，但大量时间消耗在重复性数据整理与格式调整上。本项目尝试用工程化方法提升这一环节的效率，同时保证数据质量——因为法律意见书对数据准确性要求极高。
 
-> 为 IPO 尽职调查中的可比公司分析（Comps）构建的自动化工具，将传统数小时的 Excel 手工工作压缩至分钟级，内置多层数据质量验证与异常审计模块。
+> 此项目为 IPO 尽职调查中的可比公司分析（Comps）构建的自动化工具，将传统数小时的 Excel 手工工作压缩至分钟级，内置多层数据质量验证与异常审计模块。
 
 ---
 ## 核心能力
@@ -94,25 +94,25 @@ comps-auto/
 ├── schema.sql                       ← SQLite 数据库设计（3 表 + 1 视图）
 ├── comps_auto.py                    ← 主入口 CLI（click），编排五阶段流水线
 ├── src/
-│   ├── data_fetcher.py              ← Phase 1：数据抓取与增量更新
-│   ├── metrics_engine.py            ← Phase 2：估值/成长/盈利指标计算与对齐
-│   ├── quality_auditor.py           ← Phase 3：异常检测与质量评级
-│   ├── visualizer.py                ← Phase 4：交互式 Plotly HTML 可视化
-│   └── report_generator.py          ← Phase 5：Excel / HTML / CSV 报告导出
+│   ├── data_fetcher.py              ← 数据抓取与增量更新
+│   ├── metrics_engine.py            ← 估值/成长/盈利指标计算与对齐
+│   ├── quality_auditor.py           ← 异常检测与质量评级
+│   ├── visualizer.py                ← 交互式 Plotly HTML 可视化
+│   └── report_generator.py          ← Excel / HTML / CSV 报告导出
 ├── docs/
 │   ├── ARCHITECTURE.md              ← 架构图、模块说明、数据流
 │   ├── VALIDATION.md                ← 质量验证方法论
 │   ├── METRICS_CALIBRATION.md       ← 口径选择说明（法律性文档）
-│   └── LESSONS.md                   ← 问题与解决记录（Phase 1-5 全过程）
+│   └── LESSONS.md                   ← 问题与解决记录
 ├── examples/
 │   ├── scatter_pe_growth.png        ← 估值散点图截图
 │   ├── quality_panel.png            ← 质量审计面板截图
 │   └── excel_metrics_sheet.png      ← Excel 指标 sheet 截图
 ├── tests/
-│   └── test_quality_auditor.py      ← Phase 3 核心模块测试
-├── report/                          ← 输出目录（gitignore，不入库）
-├── data/                            ← SQLite 数据库（gitignore）
-└── cache/                           ← 抓取失败日志（gitignore）
+│   └── test_quality_auditor.py      ← 核心模块测试
+├── report/                          ← 输出目录
+├── data/                            ← SQLite 数据库
+└── cache/                           ← 抓取失败日志
 ```
 
 ---
